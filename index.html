@@ -188,5 +188,90 @@
     }, 3500);
   </script>
 
+
+  <!-- Google Identity Services (Account Picker Bridge for Multi-Profile @bcnsprnw.ac.th - v2.2.91) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script>
+    (function() {
+      var GOOGLE_CLIENT_ID = '1067395741326-2vpreong5qldu7c042u1g459ob6cjgg8.apps.googleusercontent.com';
+
+      function isAllowedGasOrigin(origin) {
+        if (!origin) return false;
+        return origin === 'https://script.google.com' || /^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/i.test(origin);
+      }
+
+      function waitForGsi(callback, retries) {
+        if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+          callback(true);
+          return;
+        }
+        if (retries <= 0) {
+          callback(false);
+          return;
+        }
+        setTimeout(function() { waitForGsi(callback, retries - 1); }, 150);
+      }
+
+      window.addEventListener('message', function(event) {
+        var frame = document.getElementById('timeFrame');
+        if (!frame || event.source !== frame.contentWindow) return;
+        if (!isAllowedGasOrigin(event.origin)) return;
+        var data = event.data;
+        if (!data || data.type !== 'IATTEND_GOOGLE_AUTH_REQUEST') return;
+
+        var targetOrigin = event.origin;
+        event.source.postMessage({ type: 'IATTEND_GOOGLE_AUTH_ACK' }, targetOrigin);
+
+        waitForGsi(function(ready) {
+          if (!ready) {
+            event.source.postMessage({
+              type: 'IATTEND_GOOGLE_AUTH_ERROR',
+              code: 'gsi_unavailable',
+              message: 'ไม่สามารถโหลดบริการ Google Sign-In ได้ กรุณารีเฟรชหน้าเว็บหรือเข้าสู่ระบบด้วยรหัส PIN'
+            }, targetOrigin);
+            return;
+          }
+
+          try {
+            var tokenClient = window.google.accounts.oauth2.initTokenClient({
+              client_id: GOOGLE_CLIENT_ID,
+              scope: 'openid email profile',
+              hosted_domain: 'bcnsprnw.ac.th',
+              callback: function(resp) {
+                if (resp && resp.access_token) {
+                  event.source.postMessage({
+                    type: 'IATTEND_GOOGLE_AUTH_SUCCESS',
+                    access_token: resp.access_token
+                  }, targetOrigin);
+                } else {
+                  event.source.postMessage({
+                    type: 'IATTEND_GOOGLE_AUTH_ERROR',
+                    code: (resp && resp.error) || 'no_token',
+                    message: 'ไม่ได้รับโทเคนยืนยันตัวตนจาก Google กรุณาลองใหม่'
+                  }, targetOrigin);
+                }
+              },
+              error_callback: function(err) {
+                event.source.postMessage({
+                  type: 'IATTEND_GOOGLE_AUTH_ERROR',
+                  code: (err && err.type) || 'popup_error',
+                  message: (err && err.type === 'popup_failed_to_open')
+                    ? 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป Google กรุณาอนุญาตป๊อปอัปสำหรับเว็บนี้แล้วลองใหม่'
+                    : 'ยกเลิกหรือไม่สามารถเปิดหน้าต่างเลือกบัญชี Google ได้'
+                }, targetOrigin);
+              }
+            });
+            tokenClient.requestAccessToken({ prompt: 'select_account' });
+          } catch (ex) {
+            event.source.postMessage({
+              type: 'IATTEND_GOOGLE_AUTH_ERROR',
+              code: 'init_exception',
+              message: 'เกิดข้อผิดพลาดในการเรียก Google Sign-In: ' + (ex.message || ex)
+            }, targetOrigin);
+          }
+        }, 25);
+      });
+    })();
+  </script>
 </body>
 </html>
