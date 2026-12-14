@@ -214,7 +214,7 @@
 
       window.addEventListener('message', function(event) {
         var frame = document.getElementById('timeFrame');
-        if (!frame || event.source !== frame.contentWindow) return;
+        if (!frame || !event.source) return; // GAS runs inside nested sandbox iframe (userCodeAppPanel)
         if (!isAllowedGasOrigin(event.origin)) return;
         var data = event.data;
         if (!data || data.type !== 'IATTEND_GOOGLE_AUTH_REQUEST') return;
